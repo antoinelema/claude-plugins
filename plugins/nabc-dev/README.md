@@ -34,7 +34,7 @@ Agents (`nabc-dev:<nom>`) : `spec-analyst`, `test-writer`, `implementation-plann
 |---|---|---|
 | `SessionStart` | `session-start.sh` | Photo de l'état du dépôt, base de test par worktree, court contexte injecté |
 | `CwdChanged` | `session-start.sh --env-only` | Réexporte la base de test en entrant dans un worktree |
-| `PreToolUse` | `guard.sh` | Bloque `--no-verify` / `commit -n`, push sur branche protégée, `git.blocked_commands`, toute modification des tests d'acceptance hors test-writer (session principale comprise, sauf relance avec `NABC_ALLOW_ACCEPTANCE_EDIT=1 claude --continue`, tapée dans le terminal depuis la racine du dépôt — le refus donne cette commande ; jamais pour l'implémenteur et le refactoreur), le test-writer qui touche au code de production. La règle des tests d'acceptance vaut aussi pour les écritures shell (voir ci-dessous). Plante → action bloquée |
+| `PreToolUse` | `guard.sh` | Bloque `--no-verify` / `commit -n`, push sur branche protégée, `git.blocked_commands`, toute modification des tests d'acceptance hors test-writer (session principale comprise, sauf leur outillage listé dans `paths.acceptance_support`, sauf relance avec `NABC_ALLOW_ACCEPTANCE_EDIT=1 claude --continue`, tapée dans le terminal depuis la racine du dépôt — le refus donne cette commande ; jamais pour l'implémenteur et le refactoreur), le test-writer qui touche au code de production. La règle des tests d'acceptance vaut aussi pour les écritures shell (voir ci-dessous). Plante → action bloquée |
 | `PostToolUse` | `check-file.sh` | Analyse statique du fichier modifié : chaque entrée de `commands.check_files` dont le `glob` correspond (plus l'ancien couple `check_file` / `check_file_glob`) ; `{file}` = chemin absolu, `{relfile}` = chemin depuis la racine (outil en conteneur, Sail). Erreurs renvoyées à Claude |
 | `Stop` | `stop-gate.sh` | Si la session a modifié le dépôt : lance `commands.gate`. Rouge → Claude continue. Après `gate.max_attempts` échecs → « intervention manuelle requise » |
 
@@ -63,6 +63,8 @@ Dépendances : `bash`, `jq`, `git`, `realpath` (GNU coreutils). Pour `/nabc-dev:
   }
 }
 ```
+
+`paths.acceptance_support` (optionnel) : motifs glob, relatifs à la racine, de l'outillage des tests d'acceptance (fichiers d'aide, faux), par exemple `["tests/Acceptance/**/Support/**"]`. `**/` couvre zéro dossier ou plus, `*` reste dans un segment. La session principale modifie ces fichiers sans `NABC_ALLOW_ACCEPTANCE_EDIT` ; ils restent interdits à l'implémenteur et au refactoreur. Les scénarios gardent le verrou. Sans la clé, tout le dossier `paths.acceptance_tests` est verrouillé, comme avant.
 
 Source `crapper` sur un front Vitest : déclarer `@vitest/coverage-v8` en devDependency **à la version exacte de Vitest**. Sans lui, crapper l'installe par `npm install --no-save --no-package-lock`, qui re-résout tout `node_modules` hors du verrou sans trace dans `git status` ; `crap.py` refuse donc la source tant qu'il manque (sortie 1). Garde-fou général : si une commande de source modifie `node_modules/.package-lock.json`, `crap.py` l'annonce et sort en 3 — lancer `npm ci` avant toute autre vérification.
 

@@ -251,3 +251,52 @@ contenu
 EOF
 rm tests/Acceptance/X.php"
 }
+
+# --- paths.acceptance_support : outillage des tests d'acceptance ---
+
+support_cfg() { set_cfg '.paths.acceptance_support = ["tests/Acceptance/**/Support/**"]'; }
+
+@test "support : la session principale modifie un fichier d'aide sans la dérogation" {
+  support_cfg
+  run bash "$SCRIPTS/guard.sh" <<<"$(edit_input '' tests/Acceptance/PasswordReset/Support/Device.php)"
+  [ "$status" -eq 0 ]
+  [ -z "$output" ]
+}
+
+@test "support : ** couvre zéro dossier (tests/Acceptance/Support/…)" {
+  support_cfg
+  run bash "$SCRIPTS/guard.sh" <<<"$(edit_input '' tests/Acceptance/Support/AsksLeLimier.php)"
+  [ "$status" -eq 0 ]
+  [ -z "$output" ]
+}
+
+@test "support : la session principale modifie un fichier d'aide par le shell" {
+  support_cfg
+  allowed_cmd "sed -i 's/now()/\$this->clock->now()/' tests/Acceptance/PasswordReset/Support/Device.php"
+}
+
+@test "support : un scénario reste verrouillé pour la session principale" {
+  support_cfg
+  run bash "$SCRIPTS/guard.sh" <<<"$(edit_input '' tests/Acceptance/PasswordReset/OtherDevicesTest.php)"
+  is_denied
+  denied_cmd "sed -i 's/a/b/' tests/Acceptance/PasswordReset/OtherDevicesTest.php"
+}
+
+@test "support : un dossier qui contient seulement « Support » dans son nom reste verrouillé" {
+  support_cfg
+  run bash "$SCRIPTS/guard.sh" <<<"$(edit_input '' tests/Acceptance/SupportTicketsTest.php)"
+  is_denied
+}
+
+@test "support : l'implémenteur et le refactoreur restent bloqués sur l'outillage" {
+  support_cfg
+  run bash "$SCRIPTS/guard.sh" <<<"$(edit_input nabc-dev:code-implementer tests/Acceptance/PasswordReset/Support/Device.php)"
+  is_denied
+  run bash "$SCRIPTS/guard.sh" <<<"$(bash_agent_input nabc-dev:code-refactorer 'rm tests/Acceptance/PasswordReset/Support/Device.php')"
+  is_denied
+}
+
+@test "support : sans la clé, un fichier d'aide reste verrouillé (comportement inchangé)" {
+  run bash "$SCRIPTS/guard.sh" <<<"$(edit_input '' tests/Acceptance/PasswordReset/Support/Device.php)"
+  is_denied
+}

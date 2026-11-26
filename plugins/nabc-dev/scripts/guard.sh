@@ -18,14 +18,46 @@ ACC="${ACC%/}"
 ACCEPTANCE_RULE="Les tests d'acceptance encodent la spec validée : ils se modifient via /nabc-dev:acceptance."
 OPT_IN="Pour une correction manuelle supervisée, Antoine quitte Claude puis tape dans son terminal (pas dans la conversation), depuis la racine du dépôt ($ROOT) : NABC_ALLOW_ACCEPTANCE_EDIT=1 claude --continue"
 
+# Glob from the config -> anchored regex. "**/" = zero or more directories,
+# "**" = anything, "*" and "?" stay within one path segment.
+glob_regex() {
+  local g="$1" r="" c i=0
+  while (( i < ${#g} )); do
+    c="${g:i:1}"
+    if [[ "${g:i:3}" == "**/" ]]; then r+="(.*/)?"; i=$(( i + 3 )); continue; fi
+    if [[ "${g:i:2}" == "**" ]]; then r+=".*"; i=$(( i + 2 )); continue; fi
+    case "$c" in
+      '*') r+='[^/]*' ;;
+      '?') r+='[^/]' ;;
+      '.'|'^'|'$'|'+'|'('|')'|'{'|'}'|'|'|'['|']'|\\) r+="\\$c" ;;
+      *) r+="$c" ;;
+    esac
+    i=$(( i + 1 ))
+  done
+  printf '^%s$' "$r"
+}
+
+# Acceptance tooling (paths.acceptance_support): helpers, not scenarios
+in_support() {
+  local g re
+  while read -r g; do
+    [[ -z "$g" ]] && continue
+    re="$(glob_regex "$g")"
+    [[ "$1" =~ $re ]] && return 0
+  done < <(cfg '.paths.acceptance_support[]?')
+  return 1
+}
+
 # Same rule for Edit/Write/MultiEdit and for shell writes. $1: path from the root.
 guard_acceptance() {
   [[ -n "$ACC" && ( "$1" == "$ACC" || "$1" == "$ACC"/* ) ]] || return 0
   case "$AGENT" in
     "")
-      # Main thread: real payloads carry no agent_type. Acceptance tests are
+      # Main thread: real payloads carry no agent_type. Acceptance scenarios are
       # written by test-writer only; a supervised manual fix needs an opt-in
       # set by the human when launching Claude, which Claude cannot set itself.
+      # Their tooling (paths.acceptance_support) stays editable here.
+      in_support "$1" && return 0
       if [[ "${NABC_ALLOW_ACCEPTANCE_EDIT:-}" != "1" ]]; then
         deny "$ACCEPTANCE_RULE ($1) $OPT_IN"
       fi
