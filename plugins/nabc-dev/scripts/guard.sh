@@ -1,19 +1,35 @@
 #!/usr/bin/env bash
 # PreToolUse guard: blocks verification bypasses, pushes to protected branches,
-# project-blocked commands, and edits outside each agent's allowed scope.
+# project-blocked commands, edits outside each agent's allowed scope, and any
+# write into the installed plugin itself (in every project, configured or not).
 # shellcheck source=lib.sh
 source "$(dirname "$0")/lib.sh"
 # Fail closed: if this script crashes, the tool call is blocked (exit 2).
 trap 'echo "nabc-dev guard.sh a échoué (ligne $LINENO) : action bloquée par sécurité." >&2; exit 2' ERR
-has_config || exit 0
-# Errors inside <(...) do not trigger ERR: validate the config explicitly
-jq empty "$CONFIG" 2>/dev/null || { echo "nabc-dev : $CONFIG est invalide, action bloquée par sécurité." >&2; exit 2; }
 
 TOOL="$(field '.tool_name')"
 AGENT="$(field '.agent_type')"   # e.g. "nabc-dev:code-implementer" inside a subagent
 AGENT="${AGENT##*:}"
-ACC="$(cfg '.paths.acceptance_tests')"
-ACC="${ACC%/}"
+
+# The installed plugin (its hooks constrain the agents) is read-only for them.
+# Exception: the plugin loaded from its source inside the current repository
+# (--plugin-dir while developing it), where git and the bats suite apply.
+PLUGIN_ROOT="$(cd "$(dirname "$0")/.." && pwd -P)"
+PLUGIN_LOCKED=true
+# A real git toplevel only: outside git, ROOT falls back to the cwd, and a cd
+# into the installed copy would otherwise unlock it.
+GIT_ROOT="$(git -C "$CWD" rev-parse --show-toplevel 2>/dev/null || true)"
+if [[ -n "$GIT_ROOT" && ( "$PLUGIN_ROOT" == "$GIT_ROOT" || "$PLUGIN_ROOT" == "$GIT_ROOT"/* ) ]]; then
+  PLUGIN_LOCKED=false
+fi
+
+ACC=""
+if has_config; then
+  # Errors inside <(...) do not trigger ERR: validate the config explicitly
+  jq empty "$CONFIG" 2>/dev/null || { echo "nabc-dev : $CONFIG est invalide, action bloquée par sécurité." >&2; exit 2; }
+  ACC="$(cfg '.paths.acceptance_tests')"
+  ACC="${ACC%/}"
+fi
 
 ACCEPTANCE_RULE="Les tests d'acceptance encodent la spec validée : ils se modifient via /nabc-dev:acceptance."
 OPT_IN="Pour une correction manuelle supervisée, Antoine quitte Claude puis tape dans son terminal (pas dans la conversation), depuis la racine du dépôt ($ROOT) : NABC_ALLOW_ACCEPTANCE_EDIT=1 claude --continue"
@@ -71,18 +87,32 @@ guard_acceptance() {
   return 0
 }
 
-# Shell word (as typed in a command) -> path from the root, resolved from the Bash cwd
+guard_plugin() { # absolute path
+  if $PLUGIN_LOCKED && [[ "$1" == "$PLUGIN_ROOT" || "$1" == "$PLUGIN_ROOT"/* ]]; then
+    deny "Le plugin nabc-dev installé ($PLUGIN_ROOT) ne se modifie pas depuis une session : une copie modifiée n'est ni testée ni versionnée, et la prochaine mise à jour l'écrase. Signale le problème à Antoine ; la correction se fait dans la source du plugin."
+  fi
+  return 0
+}
+
+# Every write target, from Edit/Write or from the shell. $1: absolute path.
+guard_target() {
+  guard_plugin "$1"
+  if [[ -n "$ACC" ]]; then guard_acceptance "$(relpath "$1")"; fi
+  return 0
+}
+
+# Shell word (as typed in a command) -> absolute path, resolved from the Bash cwd
 shell_path() {
   local t="${1//\"/}"
   t="${t//\'/}"
   # shellcheck disable=SC2088 # matching a literal tilde typed in the command
   [[ "$t" == "~" || "$t" == "~/"* ]] && t="$HOME${t:1}"
   [[ "$t" == /* ]] || t="$CWD/$t"
-  relpath "$t"
+  realpath -m -- "$t"
 }
-guard_shell_word() { guard_acceptance "$(shell_path "$1")"; }
+guard_shell_word() { guard_target "$(shell_path "$1")"; }
 
-# Best-effort detection of shell writes into the acceptance tests: redirections
+# Best-effort detection of shell writes (acceptance tests, installed plugin): redirections
 # (>, >>, &>, >|), tee, sed/perl -i, cp (destination), mv, rm, git checkout /
 # restore / rm / mv. Paths are judged from the Bash cwd, so a "cd" earlier in
 # the same command can cause a wrong refusal or a missed write. Not detected:
@@ -157,6 +187,8 @@ guard_shell_writes() {
 
 if [[ "$TOOL" == "Bash" ]]; then
   CMD="$(field '.tool_input.command')"
+  guard_shell_writes "$CMD"
+  has_config || exit 0
   # "git [options] <sub>" where options may sit between git and the subcommand
   git_sub() { [[ "$CMD" =~ (^|[;\&|[:space:]\(])git([[:space:]]+[^;\&|]*)?[[:space:]]+$1([[:space:]]|$) ]]; }
 
@@ -179,16 +211,15 @@ if [[ "$TOOL" == "Bash" ]]; then
       deny "Commande bloquée par la configuration du projet : $re"
     fi
   done < <(cfg '.git.blocked_commands[]')
-
-  [[ -n "$ACC" ]] && guard_shell_writes "$CMD"
   exit 0
 fi
 
 # Edit / Write / MultiEdit
 FILE="$(field '.tool_input.file_path')"
 [[ -z "$FILE" ]] && exit 0
+guard_target "$(realpath -m -- "$FILE")"
+has_config || exit 0
 REL="$(relpath "$FILE")"
-guard_acceptance "$REL"
 
 case "$AGENT" in
   test-writer)
