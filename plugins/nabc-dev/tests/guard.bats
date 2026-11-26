@@ -81,6 +81,14 @@ teardown() { common_teardown; }
   [[ "$output" == *"NABC_ALLOW_ACCEPTANCE_EDIT=1"* ]]
 }
 
+@test "le refus donne la commande de relance exacte, à taper dans le terminal depuis la racine" {
+  run bash "$SCRIPTS/guard.sh" <<<"$(edit_input '' tests/Acceptance/Story153Test.php)"
+  is_denied
+  [[ "$output" == *"NABC_ALLOW_ACCEPTANCE_EDIT=1 claude --continue"* ]]
+  [[ "$output" == *"terminal (pas dans la conversation)"* ]]
+  [[ "$output" == *"racine du dépôt ($REPO)"* ]]
+}
+
 @test "la session principale modifie les tests d'acceptance avec l'accord explicite" {
   NABC_ALLOW_ACCEPTANCE_EDIT=1 run bash "$SCRIPTS/guard.sh" <<<"$(edit_input '' tests/Acceptance/Story153Test.php)"
   [ "$status" -eq 0 ]

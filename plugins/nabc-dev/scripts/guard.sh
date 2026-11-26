@@ -54,7 +54,7 @@ case "$AGENT" in
     # written by test-writer only; a supervised manual fix needs an opt-in
     # set by the human when launching Claude, which Claude cannot set itself.
     if $in_acceptance && [[ "${NABC_ALLOW_ACCEPTANCE_EDIT:-}" != "1" ]]; then
-      deny "Les tests d'acceptance encodent la spec validée : ils se modifient via /nabc-dev:acceptance. Pour une correction manuelle supervisée, Antoine relance Claude avec NABC_ALLOW_ACCEPTANCE_EDIT=1."
+      deny "Les tests d'acceptance encodent la spec validée : ils se modifient via /nabc-dev:acceptance. Pour une correction manuelle supervisée, Antoine quitte Claude puis tape dans son terminal (pas dans la conversation), depuis la racine du dépôt ($ROOT) : NABC_ALLOW_ACCEPTANCE_EDIT=1 claude --continue"
     fi
     ;;
   code-implementer|code-refactorer)
