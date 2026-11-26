@@ -11,9 +11,10 @@ TOOL="$(field '.tool_name')"
 AGENT="$(field '.agent_type')"   # e.g. "nabc-dev:code-implementer" inside a subagent
 AGENT="${AGENT##*:}"
 
-# The installed plugin (its hooks constrain the agents) is read-only for them.
-# Exception: the plugin loaded from its source inside the current repository
-# (--plugin-dir while developing it), where git and the bats suite apply.
+# The plugin in service (its hooks constrain the agents) is read-only for them.
+# It is the cache copy, or the source itself when the marketplace is a local
+# directory (loaded in place). Exception: that root inside the current git
+# repository, i.e. working on the plugin from its own repo (tests, git apply).
 PLUGIN_ROOT="$(cd "$(dirname "$0")/.." && pwd -P)"
 PLUGIN_LOCKED=true
 # A real git toplevel only: outside git, ROOT falls back to the cwd, and a cd
@@ -89,7 +90,7 @@ guard_acceptance() {
 
 guard_plugin() { # absolute path
   if $PLUGIN_LOCKED && [[ "$1" == "$PLUGIN_ROOT" || "$1" == "$PLUGIN_ROOT"/* ]]; then
-    deny "Le plugin nabc-dev installé ($PLUGIN_ROOT) ne se modifie pas depuis une session : une copie modifiée n'est ni testée ni versionnée, et la prochaine mise à jour l'écrase. Signale le problème à Antoine ; la correction se fait dans la source du plugin." plugin-lock "$1"
+    deny "Le plugin nabc-dev en service ($PLUGIN_ROOT) ne se modifie pas depuis une session d'un autre projet : la modification échapperait à ses tests et à la décision d'Antoine (et une copie du cache serait écrasée à la mise à jour). Si le plugin te semble en défaut, signale-le avec feedback.sh (commande dans le contexte de session) ; la correction se fait depuis le dépôt du plugin, avec /nabc-dev:improve." plugin-lock "$1"
   fi
   return 0
 }
