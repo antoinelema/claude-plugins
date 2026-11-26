@@ -1,6 +1,6 @@
 # Changelog
 
-## Non publiée
+## 0.2.0 — 2026-11-26
 
 - Journal d'amélioration et skill `/nabc-dev:improve` : les hooks journalisent leurs refus, plantages, config illisible, impasses et épuisements de gate ; les agents signalent les défauts du plugin avec `scripts/feedback.sh report` (commande donnée par le contexte de session et le prompt de chaque agent) ; Antoine trie depuis la source du plugin, point par point, et rien ne modifie le plugin sans sa validation. Un seul journal dans `${CLAUDE_PLUGIN_DATA}`, conservé lors des mises à jour ; un journal indisponible ne bloque jamais un hook. Mesure : rejouées dans le nouveau `guard.sh`, les 2 567 commandes Bash réelles de prospecto auraient produit 31 entrées (17 `protected-push`, 12 `no-verify`, 1 `acceptance-main`, 1 `plugin-lock`), aucun plantage. Le journal a aussitôt signalé un défaut existant : dans les sessions réelles, `no-verify` a été refusé dans 4 sessions alors qu'aucune commande ne contenait `--no-verify` (règle `commit -n` déclenchée par n'importe quel `-n`, par exemple `grep -n`). Ce défaut est laissé au premier triage.
 - Guard : le plugin installé est en lecture seule pour toutes les sessions et tous les agents, dans tout projet (Edit/Write et écritures shell). Avant, rien n'empêchait un agent de modifier `guard.sh` dans `~/.claude/plugins/cache/…`, copie ni testée ni versionnée, écrasée à la mise à jour. Exception : le plugin chargé depuis sa source dans le dépôt git courant ; un `cd` dans la copie installée ne lève pas le verrou.
