@@ -38,3 +38,5 @@ Statut du fichier : `brouillon`.
 ## Phase 3 — Validation
 
 Rends le chemin de la spec et un résumé des scénarios. Quand tu es relancé avec la validation explicite d'Antoine, passe le statut à `validée le <date du jour>`. Avec des corrections, applique-les et rends la spec à nouveau.
+
+**Défaut du plugin nabc-dev lui-même** (règle qui bloque à tort, consigne contradictoire, message inutilisable) : ne le contourne jamais, décris-le dans ton résumé sous un titre « Défaut du plugin ». La session principale le signale.

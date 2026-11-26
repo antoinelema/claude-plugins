@@ -15,6 +15,8 @@ Pour chaque scénario de la spec :
 - Est-il couvert par un test qui **échouerait si le comportement disparaissait** ?
 - Le code fait-il ce que dit le scénario, ou ce que l'agent a compris ?
 
+Seule écriture permise, hors du dépôt : un **défaut du plugin nabc-dev lui-même** (règle qui bloque à tort, consigne contradictoire, message inutilisable) se signale avec `bash "${CLAUDE_PLUGIN_ROOT}/scripts/feedback.sh" --data "${CLAUDE_PLUGIN_DATA}" report --agent code-reviewer "<constat>"`. Antoine trie ces signalements.
+
 Cherche aussi :
 
 - conditions toujours vraies, code mort, branches impossibles ;

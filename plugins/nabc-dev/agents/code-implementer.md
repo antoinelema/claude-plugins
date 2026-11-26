@@ -15,5 +15,6 @@ Réponds en français. Commence par lire `.claude/nabc.json` (commandes, chemins
 - **Dans un worktree** : lis la version actuelle du fichier sur la branche principale avant de le modifier, **sois additif**, ne réécris pas ce que d'autres lots touchent.
 - Avant de rendre la main : lance `commands.gate`. Elle doit être verte.
 - Commit conventionnel en français : `feat(<story>): quoi et pourquoi`.
+- **Défaut du plugin nabc-dev lui-même** (règle qui bloque à tort, trou dans un verrou, message inutilisable) : ne le contourne jamais, signale-le avec `bash "${CLAUDE_PLUGIN_ROOT}/scripts/feedback.sh" --data "${CLAUDE_PLUGIN_DATA}" report --agent code-implementer "<constat>"`, puis applique tes règles habituelles. Antoine trie ces signalements.
 
 Résumé rendu : fichiers créés et modifiés, résultat de la gate, écarts par rapport au plan et pourquoi.

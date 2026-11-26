@@ -5,7 +5,7 @@
 # shellcheck source=lib.sh
 source "$(dirname "$0")/lib.sh"
 # Fail closed: if this script crashes, the tool call is blocked (exit 2).
-trap 'echo "nabc-dev guard.sh a échoué (ligne $LINENO) : action bloquée par sécurité." >&2; exit 2' ERR
+trap 'journal guard-crash "ligne $LINENO"; echo "nabc-dev guard.sh a échoué (ligne $LINENO) : action bloquée par sécurité." >&2; exit 2' ERR
 
 TOOL="$(field '.tool_name')"
 AGENT="$(field '.agent_type')"   # e.g. "nabc-dev:code-implementer" inside a subagent
@@ -26,7 +26,7 @@ fi
 ACC=""
 if has_config; then
   # Errors inside <(...) do not trigger ERR: validate the config explicitly
-  jq empty "$CONFIG" 2>/dev/null || { echo "nabc-dev : $CONFIG est invalide, action bloquée par sécurité." >&2; exit 2; }
+  jq empty "$CONFIG" 2>/dev/null || { journal config-invalid "$CONFIG"; echo "nabc-dev : $CONFIG est invalide, action bloquée par sécurité." >&2; exit 2; }
   ACC="$(cfg '.paths.acceptance_tests')"
   ACC="${ACC%/}"
 fi
@@ -77,11 +77,11 @@ guard_acceptance() {
       if [[ "${NABC_ALLOW_ACCEPTANCE_EDIT:-}" != "1" ]]; then
         # Read by stop-gate.sh: a red gate after this refusal is a dead end
         echo "$1" >> "$STATE_DIR/$SESSION_ID.acceptance_denied"
-        deny "$ACCEPTANCE_RULE ($1) $OPT_IN"
+        deny "$ACCEPTANCE_RULE ($1) $OPT_IN" acceptance-main "$1"
       fi
       ;;
     code-implementer|code-refactorer)
-      deny "Les tests d'acceptance encodent la spec validée : $AGENT ne peut pas les modifier ($1). Si la spec est fausse, arrête-toi et signale-le."
+      deny "Les tests d'acceptance encodent la spec validée : $AGENT ne peut pas les modifier ($1). Si la spec est fausse, arrête-toi et signale-le." acceptance-agent "$1"
       ;;
   esac
   return 0
@@ -89,7 +89,7 @@ guard_acceptance() {
 
 guard_plugin() { # absolute path
   if $PLUGIN_LOCKED && [[ "$1" == "$PLUGIN_ROOT" || "$1" == "$PLUGIN_ROOT"/* ]]; then
-    deny "Le plugin nabc-dev installé ($PLUGIN_ROOT) ne se modifie pas depuis une session : une copie modifiée n'est ni testée ni versionnée, et la prochaine mise à jour l'écrase. Signale le problème à Antoine ; la correction se fait dans la source du plugin."
+    deny "Le plugin nabc-dev installé ($PLUGIN_ROOT) ne se modifie pas depuis une session : une copie modifiée n'est ni testée ni versionnée, et la prochaine mise à jour l'écrase. Signale le problème à Antoine ; la correction se fait dans la source du plugin." plugin-lock "$1"
   fi
   return 0
 }
@@ -193,7 +193,7 @@ if [[ "$TOOL" == "Bash" ]]; then
   git_sub() { [[ "$CMD" =~ (^|[;\&|[:space:]\(])git([[:space:]]+[^;\&|]*)?[[:space:]]+$1([[:space:]]|$) ]]; }
 
   if [[ "$CMD" =~ --no-verify ]] || { git_sub commit && [[ "$CMD" =~ [[:space:]]-[a-zA-Z]*n[a-zA-Z]*([[:space:]]|$) ]]; }; then
-    deny "Interdit : contourner les vérifications (--no-verify). Corrige la cause."
+    deny "Interdit : contourner les vérifications (--no-verify). Corrige la cause." no-verify "$CMD"
   fi
 
   if git_sub push; then
@@ -201,14 +201,14 @@ if [[ "$TOOL" == "Bash" ]]; then
     while read -r b; do
       [[ -z "$b" ]] && continue
       if [[ "$current" == "$b" || "$CMD" =~ (^|[[:space:]:])"$b"([[:space:]]|$) ]]; then
-        deny "Push vers la branche protégée '$b' interdit. Pousse une branche de travail ; la fusion est humaine."
+        deny "Push vers la branche protégée '$b' interdit. Pousse une branche de travail ; la fusion est humaine." protected-push "$CMD"
       fi
     done < <(cfg '.git.protected_branches[]')
   fi
 
   while read -r re; do
     if [[ -n "$re" && "$CMD" =~ $re ]]; then
-      deny "Commande bloquée par la configuration du projet : $re"
+      deny "Commande bloquée par la configuration du projet : $re" blocked-command "$CMD"
     fi
   done < <(cfg '.git.blocked_commands[]')
   exit 0
@@ -227,7 +227,7 @@ case "$AGENT" in
     while read -r d; do
       if [[ -n "$d" && "$REL" == "$d"/* ]]; then in_tests=true; fi
     done < <(cfg '.paths.test_dirs[]')
-    $in_tests || deny "Le code de production est la source de vérité : test-writer ne modifie que les fichiers de test."
+    $in_tests || deny "Le code de production est la source de vérité : test-writer ne modifie que les fichiers de test." test-writer-scope "$REL"
     ;;
 esac
 exit 0

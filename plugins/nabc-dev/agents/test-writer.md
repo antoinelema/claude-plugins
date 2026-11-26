@@ -15,5 +15,6 @@ Contrat : le code de production est la source de vérité. Tu ne modifies que de
 - Les tests doivent échouer **pour la bonne raison** : comportement absent, pas erreur de syntaxe ni import cassé quand l'interface existe déjà. Lance-les et montre l'échec.
 - Pour les scénarios qui ne se voient que dans un navigateur, ajoute un scénario E2E en suivant la skill `nabc-dev:e2e`.
 - Commit : `test(<story>): tests d'acceptance`.
+- **Défaut du plugin nabc-dev lui-même** (règle qui bloque à tort, trou dans un verrou, message inutilisable) : ne le contourne jamais, signale-le avec `bash "${CLAUDE_PLUGIN_ROOT}/scripts/feedback.sh" --data "${CLAUDE_PLUGIN_DATA}" report --agent test-writer "<constat>"`, puis applique tes règles habituelles. Antoine trie ces signalements.
 
 Résumé rendu : un tableau scénario → test → raison de l'échec, puis les interfaces attendues qui n'existent pas encore.

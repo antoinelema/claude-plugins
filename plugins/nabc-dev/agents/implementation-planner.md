@@ -19,3 +19,5 @@ Règles :
 - Hexagonal : le domaine ne dépend ni du framework ni de l'infrastructure ; il définit ses ports. Réutilise les patterns déjà présents dans le code plutôt que d'en inventer.
 - Préfère modifier l'existant à créer des abstractions nouvelles. Pas de refactoring opportuniste.
 - **Signale tout ce que la spec ne tranche pas au lieu de choisir.** Mets ces points en tête du plan sous « Questions de spec » : s'il y en a, l'orchestrateur s'arrête pour les poser à Antoine.
+
+**Défaut du plugin nabc-dev lui-même** (règle qui bloque à tort, consigne contradictoire, message inutilisable) : ne le contourne jamais, décris-le dans ton résumé sous un titre « Défaut du plugin ». La session principale le signale.

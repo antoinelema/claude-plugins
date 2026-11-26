@@ -37,6 +37,7 @@ fi
 if [[ -s "$DENIED_FILE" ]]; then
   denied="$(sort -u "$DENIED_FILE" | head -n 5 | paste -sd ',' - | sed 's/,/, /g')"
   rm -f "$ATTEMPTS_FILE" "$DENIED_FILE"
+  journal gate-impasse "$denied"
   jq -nc --arg m "Gate rouge, et le verrou des tests d'acceptance a refusé une modification pendant ce tour ($denied) : la correction semble relever d'un test figé. Si la spec change : /nabc-dev:acceptance. Pour une correction manuelle supervisée : quitter Claude, puis taper dans le terminal (pas dans la conversation), depuis la racine du dépôt ($ROOT) : NABC_ALLOW_ACCEPTANCE_EDIT=1 claude --continue. Commande de la gate : $GATE" '{systemMessage:$m}'
   exit 0
 fi
@@ -44,6 +45,7 @@ fi
 n=$(( $(cat "$ATTEMPTS_FILE" 2>/dev/null || echo 0) + 1 ))
 if (( n >= MAX )); then
   rm -f "$ATTEMPTS_FILE"
+  journal gate-exhausted "$GATE"
   jq -nc --arg m "Gate rouge après $MAX tentatives : intervention manuelle requise. Commande : $GATE" '{systemMessage:$m}'
   exit 0
 fi

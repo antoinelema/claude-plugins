@@ -14,13 +14,24 @@ SESSION_ID="${SESSION_ID:-unknown}"
 # keep working when Claude cd's into a subdirectory.
 ROOT="$(git -C "$CWD" rev-parse --show-toplevel 2>/dev/null || echo "$CWD")"
 CONFIG="$ROOT/.claude/nabc.json"
-STATE_DIR="${CLAUDE_PLUGIN_DATA:-${TMPDIR:-/tmp}/nabc-dev}/sessions"
+DATA_DIR="${CLAUDE_PLUGIN_DATA:-${TMPDIR:-/tmp}/nabc-dev}"
+STATE_DIR="$DATA_DIR/sessions"
 mkdir -p "$STATE_DIR"
 
 has_config() { [[ -f "$CONFIG" ]]; }
 cfg() { jq -r "$1 // empty" "$CONFIG"; }
 
+# Improvement journal (scripts/feedback.sh, triaged with /nabc-dev:improve).
+# Never blocks nor fails the hook. $1: rule id, $2: detail (path or command).
+journal() {
+  bash "$(dirname "$0")/feedback.sh" --data "$DATA_DIR" add --source "$(basename "$0" .sh)" \
+    --rule "$1" --agent "${AGENT:-}" --session "$SESSION_ID" --project "$ROOT" --detail "${2:-}" \
+    >/dev/null 2>&1 || true
+}
+
+# $1: reason shown to Claude, $2: rule id for the journal, $3: detail
 deny() {
+  journal "${2:-unknown}" "${3:-}"
   jq -nc --arg r "$1" '{hookSpecificOutput:{hookEventName:"PreToolUse",permissionDecision:"deny",permissionDecisionReason:$r}}'
   exit 0
 }

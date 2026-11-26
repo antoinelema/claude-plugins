@@ -9,7 +9,7 @@ Méthode de développement Not a Bad Company, partagée par tous les projets : s
 
 Schéma d'utilisation (couches, chaîne d'une fonctionnalité, hooks, paliers de délégation) : [`docs/schema.html`](docs/schema.html), à ouvrir dans un navigateur, ou en ligne sur https://claude.ai/artifact/DFG6mnynhpQRq97zCT8xD6 (privé). À mettre à jour quand une étape, un hook ou une skill change.
 
-Le plugin est générique : il lit la configuration de chaque projet dans `.claude/nabc.json`. Sans ce fichier, aucun hook n'agit.
+Le plugin est générique : il lit la configuration de chaque projet dans `.claude/nabc.json`. Sans ce fichier, aucun hook n'agit, sauf le verrou qui protège le plugin installé de toute écriture.
 
 ## Utilisation
 
@@ -23,6 +23,7 @@ Le plugin est générique : il lit la configuration de chaque projet dans `.clau
 | `/nabc-dev:parallel <chantier>` | Lots indépendants, un worktree par agent, fusion validée lot par lot |
 | `/nabc-dev:maintenance` | Session de réduction de dette (diagnostic navigateur, réparer → mesurer → couvrir → mutation → auditer → refactorer) |
 | `/nabc-dev:context-audit` | Audit mensuel de `CLAUDE.md`, agents et skills du projet |
+| `/nabc-dev:improve` | Depuis la source du plugin : trie le journal d'amélioration, propose correction ou rejet point par point, corrige ce qu'Antoine valide |
 
 Les skills de workflow ne se lancent que sur demande. Seule `e2e` peut être invoquée automatiquement par Claude.
 
@@ -67,6 +68,16 @@ Dépendances : `bash`, `jq`, `git`, `realpath` (GNU coreutils). Pour `/nabc-dev:
 `paths.acceptance_support` (optionnel) : motifs glob, relatifs à la racine, de l'outillage des tests d'acceptance (fichiers d'aide, faux), par exemple `["tests/Acceptance/**/Support/**"]`. `**/` couvre zéro dossier ou plus, `*` reste dans un segment. La session principale modifie ces fichiers sans `NABC_ALLOW_ACCEPTANCE_EDIT` ; ils restent interdits à l'implémenteur et au refactoreur. Les scénarios gardent le verrou. Sans la clé, tout le dossier `paths.acceptance_tests` est verrouillé, comme avant.
 
 Source `crapper` sur un front Vitest : déclarer `@vitest/coverage-v8` en devDependency **à la version exacte de Vitest**. Sans lui, crapper l'installe par `npm install --no-save --no-package-lock`, qui re-résout tout `node_modules` hors du verrou sans trace dans `git status` ; `crap.py` refuse donc la source tant qu'il manque (sortie 1). Garde-fou général : si une commande de source modifie `node_modules/.package-lock.json`, `crap.py` l'annonce et sort en 3 — lancer `npm ci` avant toute autre vérification.
+
+## Journal d'amélioration
+
+Le plugin ne se modifie jamais lui-même : il **signale**, Antoine **tranche**, la correction se fait dans la source, sous les tests (`/nabc-dev:improve`).
+
+- **Capture mécanique** : chaque refus de `guard.sh` (règle : `acceptance-main`, `acceptance-agent`, `plugin-lock`, `no-verify`, `protected-push`, `blocked-command`, `test-writer-scope`), son plantage (`guard-crash`), une config illisible (`config-invalid`), l'impasse et l'épuisement de la gate (`gate-impasse`, `gate-exhausted`) ajoutent une ligne au journal.
+- **Signalement des agents** : `feedback.sh report "<constat>"` quand le plugin lui-même semble en défaut. La commande exacte, avec les chemins réels, est donnée par le contexte de session (session principale) et par le prompt de chaque agent (`${CLAUDE_PLUGIN_ROOT}` et `${CLAUDE_PLUGIN_DATA}` y sont substitués ; ces variables n'existent pas dans les commandes Bash). Les agents sans Bash décrivent le défaut dans leur résumé, sous « Défaut du plugin ». Consigne, donc incomplète : la capture mécanique sert de filet.
+- **Stockage** : `${CLAUDE_PLUGIN_DATA}/feedback.jsonl` (un seul journal pour tous les projets, conservé lors des mises à jour du plugin, supprimé à la désinstallation) et `feedback-triage.jsonl` (verdicts). Une ligne : identifiant, date, source, règle, agent, session, projet, détail (200 caractères au plus) ou constat (1000 au plus). Minimisation : jamais de contenu de fichier, les longues chaînes opaques (jetons, clés) sont masquées.
+- **Ne bloque jamais** : un journal indisponible n'empêche ni un refus ni un arrêt.
+- `scripts/feedback.sh summary | pending | mark --verdict <corrigé|rejeté|doublon|attendu> [--ref <commit>] [--note …] <id>…` ; sans dossier de données (`--data` ou `CLAUDE_PLUGIN_DATA`), refus plutôt qu'un journal écrit au hasard.
 
 ## Tests
 

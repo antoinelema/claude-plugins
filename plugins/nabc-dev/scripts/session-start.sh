@@ -28,4 +28,9 @@ gate="$(cfg '.commands.gate')"
 smoke="$(cfg '.commands.e2e_smoke')"
 [[ -n "$smoke" ]] && echo "Parcours de référence à lancer pour vérifier que le produit fonctionne (« Green is not working ») : \`$smoke\`."
 echo "Specs : $(cfg '.paths.specs'). Tests d'acceptance : $(cfg '.paths.acceptance_tests') — modifiés uniquement via /nabc-dev:acceptance."
+# Defect reports: exact command with real paths (Bash commands do not get the
+# plugin variables). Without a data directory, no instruction rather than a guess.
+if [[ -n "${CLAUDE_PLUGIN_DATA:-}" ]]; then
+  echo "Défaut du plugin nabc-dev lui-même (règle qui bloque à tort, trou dans un verrou, message inutilisable, boucle sans issue) : ne le contourne pas, signale-le — \`bash $(cd "$(dirname "$0")" && pwd -P)/feedback.sh --data $CLAUDE_PLUGIN_DATA report \"<constat>\"\` — puis continue. Fais de même pour la section « Défaut du plugin » d'un résumé de sous-agent. Antoine trie avec /nabc-dev:improve."
+fi
 exit 0
