@@ -2,6 +2,7 @@
 
 ## Non publiée
 
+- Guard : les écritures shell dans `paths.acceptance_tests` passent sous la même règle et la même dérogation que Edit/Write (redirections, `tee`, `sed -i`, `perl -i`, `cp` vers le dossier, `mv`, `rm`, `git checkout` / `restore` / `rm` / `mv`). Les lectures restent permises, le corps des heredocs est ignoré. Limites documentées dans le README. Rejoué sur les 2 567 commandes Bash réelles des sessions prospecto.
 - Guard : le refus d'une modification de test d'acceptance donne la commande exacte de dérogation, `NABC_ALLOW_ACCEPTANCE_EDIT=1 claude --continue`, à taper dans le terminal (pas dans la conversation) depuis la racine du dépôt, dont le chemin est affiché. Le 2026-11-26 sur prospecto, l'accord donné dans la conversation ne levait pas le verrou et la commande de relance n'était écrite nulle part.
 - `crap.py` ne laisse plus une mesure modifier `node_modules` en silence. Source `crapper` sur un package Vitest : refusée (sortie 1, message qui dit quoi déclarer) tant que `@vitest/coverage-v8` n'est pas déclaré et installé à la version de Vitest, car crapper l'installait lui-même par `npm install --no-save --no-package-lock`, qui re-résout tout l'arbre hors du verrou (138 paquets dans prospecto le 2026-11-10). Garde-fou : empreinte de `node_modules/.package-lock.json` avant/après chaque commande de source ; si elle change, avertissement et sortie 3. Prérequis documenté dans le README et les skills `crap` et `init`.
 

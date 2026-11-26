@@ -12,6 +12,114 @@ jq empty "$CONFIG" 2>/dev/null || { echo "nabc-dev : $CONFIG est invalide, actio
 TOOL="$(field '.tool_name')"
 AGENT="$(field '.agent_type')"   # e.g. "nabc-dev:code-implementer" inside a subagent
 AGENT="${AGENT##*:}"
+ACC="$(cfg '.paths.acceptance_tests')"
+ACC="${ACC%/}"
+
+ACCEPTANCE_RULE="Les tests d'acceptance encodent la spec validée : ils se modifient via /nabc-dev:acceptance."
+OPT_IN="Pour une correction manuelle supervisée, Antoine quitte Claude puis tape dans son terminal (pas dans la conversation), depuis la racine du dépôt ($ROOT) : NABC_ALLOW_ACCEPTANCE_EDIT=1 claude --continue"
+
+# Same rule for Edit/Write/MultiEdit and for shell writes. $1: path from the root.
+guard_acceptance() {
+  [[ -n "$ACC" && ( "$1" == "$ACC" || "$1" == "$ACC"/* ) ]] || return 0
+  case "$AGENT" in
+    "")
+      # Main thread: real payloads carry no agent_type. Acceptance tests are
+      # written by test-writer only; a supervised manual fix needs an opt-in
+      # set by the human when launching Claude, which Claude cannot set itself.
+      if [[ "${NABC_ALLOW_ACCEPTANCE_EDIT:-}" != "1" ]]; then
+        deny "$ACCEPTANCE_RULE ($1) $OPT_IN"
+      fi
+      ;;
+    code-implementer|code-refactorer)
+      deny "Les tests d'acceptance encodent la spec validée : $AGENT ne peut pas les modifier ($1). Si la spec est fausse, arrête-toi et signale-le."
+      ;;
+  esac
+  return 0
+}
+
+# Shell word (as typed in a command) -> path from the root, resolved from the Bash cwd
+shell_path() {
+  local t="${1//\"/}"
+  t="${t//\'/}"
+  # shellcheck disable=SC2088 # matching a literal tilde typed in the command
+  [[ "$t" == "~" || "$t" == "~/"* ]] && t="$HOME${t:1}"
+  [[ "$t" == /* ]] || t="$CWD/$t"
+  relpath "$t"
+}
+guard_shell_word() { guard_acceptance "$(shell_path "$1")"; }
+
+# Best-effort detection of shell writes into the acceptance tests: redirections
+# (>, >>, &>, >|), tee, sed/perl -i, cp (destination), mv, rm, git checkout /
+# restore / rm / mv. Paths are judged from the Bash cwd, so a "cd" earlier in
+# the same command can cause a wrong refusal or a missed write. Not detected:
+# paths built from variables, interpreters (php -r, python -c), wrappers (xargs, sail
+# exec), whole-tree operations (git checkout <branch>, git stash, reset --hard).
+guard_shell_writes() {
+  # Heredoc bodies are data (commit messages, scripts fed to an interpreter):
+  # only the command lines are analysed.
+  local cmdlines
+  cmdlines="$(awk '
+    skip { t = $0; if (strip) sub(/^\t+/, "", t); if (t == delim) skip = 0; next }
+    match($0, /<<-?[[:space:]]*["\047]?[A-Za-z_][A-Za-z0-9_]*/) {
+      d = substr($0, RSTART, RLENGTH); strip = (d ~ /^<<-/)
+      sub(/^<<-?[[:space:]]*["\047]?/, "", d); delim = d; skip = 1
+    }
+    { print }' <<<"$1")"
+  # A redirection operator starts a word: "a>b" inside a quoted string is not one
+  local rest="$cmdlines" re='(^|[[:space:]])[0-9]*&?>>?\|?[[:space:]]*([^[:space:]<>&|;()]+)'
+  while [[ "$rest" =~ $re ]]; do
+    guard_shell_word "${BASH_REMATCH[2]}"
+    rest="${rest#*"${BASH_REMATCH[0]}"}"
+  done
+
+  local seg words cmd i w inplace args
+  while IFS= read -r seg; do
+    read -ra words <<<"$seg" || true
+    i=0
+    # Skip env assignments and simple wrappers
+    while (( i < ${#words[@]} )); do
+      w="${words[i]#[(\{]}"
+      if [[ "$w" =~ ^[A-Za-z_][A-Za-z0-9_]*= || "$w" =~ ^(sudo|env|command|exec|time|nohup)$ || -z "$w" ]]; then
+        i=$(( i + 1 ))
+      else
+        break
+      fi
+    done
+    (( i < ${#words[@]} )) || continue
+    cmd="$(basename -- "${words[i]#[(\{]}")"
+    args=()
+    inplace=false
+    for w in "${words[@]:i+1}"; do
+      case "$w" in
+        --in-place*) inplace=true ;;
+        --*) ;;
+        -*) [[ "$w" =~ ^-[^-]*i ]] && inplace=true ;;
+        *\>*) ;;   # redirection, handled above
+        *) args+=("$w") ;;
+      esac
+    done
+    (( ${#args[@]} > 0 )) || continue
+    case "$cmd" in
+      sed|perl) if $inplace; then for w in "${args[@]}"; do guard_shell_word "$w"; done; fi ;;
+      tee|mv|rm) for w in "${args[@]}"; do guard_shell_word "$w"; done ;;
+      cp)
+        for (( j = i + 1; j < ${#words[@]}; j++ )); do
+          case "${words[j]}" in
+            -t) guard_shell_word "${words[j+1]:-}" ;;
+            --target-directory=*) guard_shell_word "${words[j]#*=}" ;;
+          esac
+        done
+        guard_shell_word "${args[-1]}"
+        ;;
+      git)
+        if [[ " ${args[*]} " =~ [[:space:]](checkout|restore|rm|mv)[[:space:]] ]]; then
+          for w in "${args[@]}"; do guard_shell_word "$w"; done
+        fi
+        ;;
+    esac
+  done < <(sed -E 's/&&|\|\||;|\|/\n/g' <<<"$cmdlines")
+  return 0
+}
 
 if [[ "$TOOL" == "Bash" ]]; then
   CMD="$(field '.tool_input.command')"
@@ -37,6 +145,8 @@ if [[ "$TOOL" == "Bash" ]]; then
       deny "Commande bloquée par la configuration du projet : $re"
     fi
   done < <(cfg '.git.blocked_commands[]')
+
+  [[ -n "$ACC" ]] && guard_shell_writes "$CMD"
   exit 0
 fi
 
@@ -44,24 +154,9 @@ fi
 FILE="$(field '.tool_input.file_path')"
 [[ -z "$FILE" ]] && exit 0
 REL="$(relpath "$FILE")"
-ACC="$(cfg '.paths.acceptance_tests')"
-in_acceptance=false
-if [[ -n "$ACC" && "$REL" == "$ACC"/* ]]; then in_acceptance=true; fi
+guard_acceptance "$REL"
 
 case "$AGENT" in
-  "")
-    # Main thread: real payloads carry no agent_type. Acceptance tests are
-    # written by test-writer only; a supervised manual fix needs an opt-in
-    # set by the human when launching Claude, which Claude cannot set itself.
-    if $in_acceptance && [[ "${NABC_ALLOW_ACCEPTANCE_EDIT:-}" != "1" ]]; then
-      deny "Les tests d'acceptance encodent la spec validée : ils se modifient via /nabc-dev:acceptance. Pour une correction manuelle supervisée, Antoine quitte Claude puis tape dans son terminal (pas dans la conversation), depuis la racine du dépôt ($ROOT) : NABC_ALLOW_ACCEPTANCE_EDIT=1 claude --continue"
-    fi
-    ;;
-  code-implementer|code-refactorer)
-    if $in_acceptance; then
-      deny "Les tests d'acceptance encodent la spec validée : $AGENT ne peut pas les modifier. Si la spec est fausse, arrête-toi et signale-le."
-    fi
-    ;;
   test-writer)
     in_tests=false
     while read -r d; do
