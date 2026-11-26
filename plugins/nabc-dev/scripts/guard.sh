@@ -59,6 +59,8 @@ guard_acceptance() {
       # Their tooling (paths.acceptance_support) stays editable here.
       in_support "$1" && return 0
       if [[ "${NABC_ALLOW_ACCEPTANCE_EDIT:-}" != "1" ]]; then
+        # Read by stop-gate.sh: a red gate after this refusal is a dead end
+        echo "$1" >> "$STATE_DIR/$SESSION_ID.acceptance_denied"
         deny "$ACCEPTANCE_RULE ($1) $OPT_IN"
       fi
       ;;

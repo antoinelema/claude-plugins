@@ -60,3 +60,64 @@ attempts() { cat "$CLAUDE_PLUGIN_DATA/sessions/t.attempts"; }
   [ "$status" -eq 0 ]
   [ -z "$output" ]
 }
+
+denied_note() { echo "$1" >>"$CLAUDE_PLUGIN_DATA/sessions/t.acceptance_denied"; }
+
+@test "impasse : gate rouge après un refus du verrou, arrêt dès le premier essai" {
+  echo change >"$REPO/new.txt"
+  denied_note tests/Acceptance/PasswordReset/OtherDevicesTest.php
+  stop
+  [ "$status" -eq 0 ]
+  [[ "$output" == *'"systemMessage"'* ]]
+  [[ "$output" == *"test figé"* ]]
+  [[ "$output" == *"tests/Acceptance/PasswordReset/OtherDevicesTest.php"* ]]
+  [[ "$output" == *"/nabc-dev:acceptance"* ]]
+  [[ "$output" == *"NABC_ALLOW_ACCEPTANCE_EDIT=1 claude --continue"* ]]
+  [[ "$output" == *"terminal (pas dans la conversation)"* ]]
+  [ ! -f "$CLAUDE_PLUGIN_DATA/sessions/t.attempts" ]
+}
+
+@test "impasse : la note du refus ne vaut que pour un tour" {
+  echo change >"$REPO/new.txt"
+  denied_note tests/Acceptance/X.php
+  stop; [ "$status" -eq 0 ]
+  stop
+  [ "$status" -eq 2 ]
+  [[ "$output" == *"tentative 1/3"* ]]
+}
+
+@test "sans refus du verrou, des tests d'acceptance rouges renvoient Claude au travail" {
+  set_cfg '.commands.gate = "echo \"1) Tests\\\\Acceptance\\\\XTest::story_1\"; exit 1"'
+  bash "$SCRIPTS/session-start.sh" <<<"$(session_input)" >/dev/null
+  echo change >"$REPO/new.txt"
+  stop
+  [ "$status" -eq 2 ]
+  [[ "$output" == *"tentative 1/3"* ]]
+}
+
+@test "gate verte : la note d'un refus est effacée" {
+  set_cfg '.commands.gate = "true"'
+  bash "$SCRIPTS/session-start.sh" <<<"$(session_input)" >/dev/null
+  echo change >"$REPO/new.txt"
+  denied_note tests/Acceptance/X.php
+  stop
+  [ "$status" -eq 0 ]
+  [ -z "$output" ]
+  [ ! -f "$CLAUDE_PLUGIN_DATA/sessions/t.acceptance_denied" ]
+}
+
+@test "nouvelle session (relance avec la dérogation) : la note d'un refus est effacée" {
+  denied_note tests/Acceptance/X.php
+  bash "$SCRIPTS/session-start.sh" <<<"$(session_input)" >/dev/null
+  [ ! -f "$CLAUDE_PLUGIN_DATA/sessions/t.acceptance_denied" ]
+}
+
+@test "bout en bout : refus réel de guard.sh puis gate rouge → arrêt au premier essai" {
+  echo change >"$REPO/new.txt"
+  run bash "$SCRIPTS/guard.sh" <<<"$(edit_input '' tests/Acceptance/PasswordReset/OtherDevicesTest.php)"
+  is_denied
+  stop
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"test figé"* ]]
+  [[ "$output" == *"OtherDevicesTest.php"* ]]
+}

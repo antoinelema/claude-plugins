@@ -19,7 +19,7 @@ fi
 
 # 2. Start snapshot, so the Stop gate knows whether the session changed code
 snapshot > "$STATE_DIR/$SESSION_ID.start"
-rm -f "$STATE_DIR/$SESSION_ID.attempts"
+rm -f "$STATE_DIR/$SESSION_ID.attempts" "$STATE_DIR/$SESSION_ID.acceptance_denied"
 
 # 3. Short context (plain stdout is added to Claude's context)
 echo "Projet configuré avec nabc-dev (stack : $(cfg '.stack'))."

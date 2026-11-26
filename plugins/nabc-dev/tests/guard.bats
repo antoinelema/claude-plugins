@@ -300,3 +300,24 @@ support_cfg() { set_cfg '.paths.acceptance_support = ["tests/Acceptance/**/Suppo
   run bash "$SCRIPTS/guard.sh" <<<"$(edit_input '' tests/Acceptance/PasswordReset/Support/Device.php)"
   is_denied
 }
+
+# --- Note de refus lue par stop-gate.sh (impasse) ---
+note() { cat "$CLAUDE_PLUGIN_DATA/sessions/t.acceptance_denied"; }
+
+@test "refus à la session principale : le fichier refusé est noté pour la gate" {
+  run bash "$SCRIPTS/guard.sh" <<<"$(edit_input '' tests/Acceptance/PasswordReset/OtherDevicesTest.php)"
+  is_denied
+  run bash "$SCRIPTS/guard.sh" <<<"$(bash_input "sed -i 's/a/b/' tests/Acceptance/X.php")"
+  is_denied
+  [ "$(note)" = "tests/Acceptance/PasswordReset/OtherDevicesTest.php
+tests/Acceptance/X.php" ]
+}
+
+@test "pas de note sans refus : dérogation, outillage, sous-agent" {
+  NABC_ALLOW_ACCEPTANCE_EDIT=1 run bash "$SCRIPTS/guard.sh" <<<"$(edit_input '' tests/Acceptance/X.php)"
+  set_cfg '.paths.acceptance_support = ["tests/Acceptance/**/Support/**"]'
+  run bash "$SCRIPTS/guard.sh" <<<"$(edit_input '' tests/Acceptance/A/Support/D.php)"
+  run bash "$SCRIPTS/guard.sh" <<<"$(edit_input nabc-dev:code-implementer tests/Acceptance/X.php)"
+  is_denied
+  [ ! -e "$CLAUDE_PLUGIN_DATA/sessions/t.acceptance_denied" ]
+}
