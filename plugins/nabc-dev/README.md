@@ -21,9 +21,11 @@ flowchart TD
     T --> V2{{"Antoine valide les tests<br/>désormais figés"}}
     V2 --> P["implementation-planner<br/>plan fichier par fichier"]
     P --> I["code-implementer<br/>tests unitaires puis code"]
-    I --> G["verify : gate déterministe<br/>tests, analyse statique, CRAP"]
+    I --> G["gate, automatique à chaque fin de tour<br/>analyse statique, règles d'architecture,<br/>tests unitaires et d'acceptance"]
     G -- rouge --> I
-    G -- verte --> R["code-reviewer<br/>diff confronté à la spec"]
+    G -- verte --> V["verify<br/>mutation, CRAP, E2E de référence,<br/>passage dans un vrai navigateur"]
+    V -- échec --> I
+    V -- OK --> R["code-reviewer<br/>diff confronté à la spec"]
     R -- constats --> F["code-refactorer"]
     F --> G
     R -- conforme --> L["finish : secrets-audit,<br/>commit, PR"]
@@ -51,6 +53,21 @@ flowchart TD
 ```
 
 Les sous-agents ne touchent jamais au contrat validé : `guard.sh` refuse toute écriture dans les tests d'acceptance hors test-writer, et le test-writer ne touche pas au code de production. Chaque refus et chaque défaut signalé par un agent alimentent le journal. Le plugin ne se corrige qu'à travers `/nabc-dev:improve`, avec la validation d'Antoine.
+
+### Types de tests
+
+| Type | Rôle | Écrit par / lancé par |
+|---|---|---|
+| Tests d'acceptance | La spec BDD traduite au niveau des cas d'usage, rouges avant le code puis figés : le contrat | `test-writer` (`/nabc-dev:acceptance`) ; gate |
+| Tests unitaires | Domaine et application, écrits avant le code | `code-implementer` (`/nabc-dev:implement`) ; gate |
+| Règles d'architecture | Le domaine ne dépend ni du framework ni de l'infrastructure, l'application pas de l'infrastructure (PHPat, dependency-cruiser) | `/nabc-dev:init` ; gate |
+| Analyse statique | PHPStan, ESLint… | `check-file.sh` à chaque fichier modifié ; gate |
+| Mutation | Les tests détectent-ils un changement du code ? (Infection, Stryker), sur le domaine et l'application | `verify`, `maintenance` |
+| Score CRAP | Mesure, pas un test : complexité × manque de couverture, par méthode → couvrir ou découper | `/nabc-dev:crap`, `verify`, `maintenance` |
+| E2E de référence / complets | Parcours d'un nouvel utilisateur dans un navigateur (`e2e_smoke`), suite entière (`e2e_full`) | `verify`, `maintenance`, skill `e2e` |
+| Vrai navigateur | Confrontation au réel au-delà du vert | dernière étape de `verify` |
+
+Les commandes viennent de `.claude/nabc.json` (presets dans `templates/presets/`) ; une commande vide n'est pas lancée et le rapport le dit. Les tests du plugin lui-même sont décrits dans [Tests](#tests).
 
 ## Utilisation
 
