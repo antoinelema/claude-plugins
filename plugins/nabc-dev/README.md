@@ -11,6 +11,47 @@ Schéma d'utilisation (couches, chaîne d'une fonctionnalité, hooks, paliers de
 
 Le plugin est générique : il lit la configuration de chaque projet dans `.claude/nabc.json`. Sans ce fichier, aucun hook n'agit, sauf le verrou qui protège le plugin en service de toute écriture.
 
+## Fonctionnement
+
+```mermaid
+flowchart TD
+    A(["Besoin d'Antoine"]) --> S["spec-analyst<br/>spec BDD"]
+    S --> V1{{"Antoine valide la spec"}}
+    V1 --> T["test-writer<br/>tests d'acceptance rouges"]
+    T --> V2{{"Antoine valide les tests<br/>désormais figés"}}
+    V2 --> P["implementation-planner<br/>plan fichier par fichier"]
+    P --> I["code-implementer<br/>tests unitaires puis code"]
+    I --> G["verify : gate déterministe<br/>tests, analyse statique, CRAP"]
+    G -- rouge --> I
+    G -- verte --> R["code-reviewer<br/>diff confronté à la spec"]
+    R -- constats --> F["code-refactorer"]
+    F --> G
+    R -- conforme --> L["finish : secrets-audit,<br/>commit, PR"]
+    L --> H(["Relecture et fusion par Antoine"])
+
+    subgraph Hooks["Hooks : garanties mécaniques à chaque étape"]
+        direction LR
+        SS["SessionStart<br/>état du dépôt, contexte"]
+        GU["PreToolUse : guard.sh<br/>tests figés, plugin en lecture seule,<br/>--no-verify, push protégé"]
+        CF["PostToolUse : check-file.sh<br/>analyse du fichier modifié"]
+        SG["Stop : stop-gate.sh<br/>gate rouge : l'agent continue<br/>impasse ou épuisement : arrêt"]
+    end
+
+    subgraph Boucle["Amélioration du plugin"]
+        J[("feedback.jsonl")]
+        IM["/nabc-dev:improve<br/>tri point par point"]
+        D{{"Antoine tranche"}}
+        C["correction dans la source,<br/>bats, README, CHANGELOG"]
+        J --> IM --> D --> C
+    end
+
+    GU -. refus, plantage .-> J
+    SG -. impasse, épuisement .-> J
+    I -. "agent : feedback.sh report" .-> J
+```
+
+Les sous-agents ne touchent jamais au contrat validé : `guard.sh` refuse toute écriture dans les tests d'acceptance hors test-writer, et le test-writer ne touche pas au code de production. Chaque refus et chaque défaut signalé par un agent alimentent le journal. Le plugin ne se corrige qu'à travers `/nabc-dev:improve`, avec la validation d'Antoine.
+
 ## Utilisation
 
 | Commande | Rôle |
